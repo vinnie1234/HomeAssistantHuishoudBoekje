@@ -1,0 +1,13 @@
+configuration:
+  publish_ha_sensors:
+    name: Sensoren naar Home Assistant sturen
+    description: Maak automatisch sensoren aan in Home Assistant (inkomsten, uitgaven, netto, per rekening en budgetwaarschuwing).
+  sync_interval_seconds:
+    name: Synchronisatie-interval (seconden)
+    description: Hoe vaak gekoppelde Home Assistant entities worden uitgelezen en sensoren worden bijgewerkt.
+  currency:
+    name: Valuta
+    description: Valutacode voor bedragen en sensoren (standaard EUR).
+  default_month_start_day:
+    name: Startdag van de boekmaand
+    description: Standaard dag waarop een budgetmaand begint (1 = kalendermaand, bijv. 25 = van salaris tot salaris).
