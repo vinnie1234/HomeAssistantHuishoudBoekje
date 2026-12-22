@@ -37,10 +37,14 @@ def load_config() -> AppConfig:
 
     static_env = os.environ.get("STATIC_DIR")
     static_dir = Path(static_env) if static_env else None
-    if static_dir is None:
-        candidate = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
-        if candidate.is_dir():
-            static_dir = candidate
+    if static_dir is None or not static_dir.is_dir():
+        for candidate in (
+            Path(__file__).resolve().parent.parent.parent / "frontend" / "dist",
+            Path("/app/static"),
+        ):
+            if candidate.is_dir():
+                static_dir = candidate
+                break
 
     default_db = "/data/huishoudboekje.db" if Path("/data").is_dir() else "./huishoudboekje.db"
     db_path = Path(os.environ.get("DB_PATH", default_db))

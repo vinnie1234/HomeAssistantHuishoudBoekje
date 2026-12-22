@@ -40,8 +40,15 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        _LOGGER.info(
+            "Starting Huishoudboekje (db=%s, static_dir=%s, ha_configured=%s)",
+            cfg.db_path,
+            cfg.static_dir,
+            bridge.is_configured,
+        )
         # Initial sensor list computation (works even offline/outside HA)
-        await bridge.full_sync()
+        sync_res = await bridge.full_sync()
+        _LOGGER.info("Initial HA sync result: %s", sync_res)
         task = asyncio.create_task(_sync_loop(bridge))
         try:
             yield
@@ -72,6 +79,10 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         assets_dir = static_dir / "assets"
         if assets_dir.is_dir():
             app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+        @app.get("/")
+        def serve_root() -> FileResponse:
+            return FileResponse(static_dir / "index.html")
 
         @app.get("/{full_path:path}")
         def serve_spa(full_path: str) -> FileResponse:
