@@ -1,0 +1,13 @@
+configuration:
+  publish_ha_sensors:
+    name: Publish sensors to Home Assistant
+    description: Automatically push monthly totals, per-account sensors, and budget alerts into Home Assistant.
+  sync_interval_seconds:
+    name: Sync interval (seconds)
+    description: How often linked Home Assistant entities are polled and sensors are refreshed.
+  currency:
+    name: Currency
+    description: Currency code for amounts and sensors (default EUR).
+  default_month_start_day:
+    name: Budget month start day
+    description: Day of month on which your budget month starts (1 = calendar month, e.g. 25 = payday-to-payday).
