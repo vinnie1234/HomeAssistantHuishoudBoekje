@@ -1,5 +1,5 @@
 name: "Huishoudboekje"
-version: "1.0.0"
+version: "1.0.1"
 slug: "huishoudboekje"
 description: "Compleet huishoudboekje voor Home Assistant: rekeningen per persoon, terugkerende kosten en inkomsten, entity-koppelingen, budgetten en maandoverzichten."
 url: "https://github.com/vinnie1234/HomeAssistantHuishoudBoekje"
