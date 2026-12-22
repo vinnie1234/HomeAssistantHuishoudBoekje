@@ -252,6 +252,7 @@ class AppSettingsOut(BaseModel):
     month_start_day: int = 1
     publish_ha_sensors: bool = True
     sync_interval_seconds: int = 60
+    track_balance: bool = False
     ha_connected: bool = False
     ha_persons_count: int = 0
     published_sensors: list[dict] = Field(default_factory=list)
@@ -262,3 +263,4 @@ class AppSettingsUpdate(BaseModel):
     month_start_day: int | None = Field(default=None, ge=1, le=28)
     publish_ha_sensors: bool | None = None
     sync_interval_seconds: int | None = Field(default=None, ge=10, le=3600)
+    track_balance: bool | None = None

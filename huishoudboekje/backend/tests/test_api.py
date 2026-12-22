@@ -126,6 +126,12 @@ def test_full_api_workflow(client: TestClient):
     backup = client.get("/api/settings/backup").json()
     assert len(backup["accounts"]) == 1
 
+    # Balance tracking toggle (off by default, optional to enable)
+    s_default = client.get("/api/settings").json()
+    assert s_default["track_balance"] is False
+    s_updated = client.put("/api/settings", json={"track_balance": True}).json()
+    assert s_updated["track_balance"] is True
+
 
 def test_static_spa_serving(tmp_path):
     from fastapi.testclient import TestClient

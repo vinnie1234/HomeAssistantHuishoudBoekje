@@ -62,11 +62,13 @@ class HomeAssistantBridge:
         month_start_raw = self.db.get_setting("month_start_day", str(self.config.default_month_start_day))
         publish_raw = self.db.get_setting("publish_ha_sensors", "1" if self.config.publish_ha_sensors else "0")
         interval_raw = self.db.get_setting("sync_interval_seconds", str(self.config.sync_interval_seconds))
+        track_balance_raw = self.db.get_setting("track_balance", "0")
         return {
             "currency": currency,
             "month_start_day": max(1, min(28, int(month_start_raw or 1))),
             "publish_ha_sensors": publish_raw in ("1", "true", "True"),
             "sync_interval_seconds": max(10, min(3600, int(interval_raw or 60))),
+            "track_balance": track_balance_raw in ("1", "true", "True"),
         }
 
     async def fetch_states(self) -> list[dict[str, Any]]:
@@ -399,23 +401,25 @@ class HomeAssistantBridge:
         for acc in summary["accounts"]:
             slug = slugify_entity(acc["name"])
             person_names = [p["name"] for p in acc["persons"]]
+            acc_attrs: dict[str, Any] = {
+                "friendly_name": f"Huishoudboekje {acc['name']} Uitgaven",
+                "unit_of_measurement": currency,
+                "device_class": "monetary",
+                "state_class": "measurement",
+                "icon": "mdi:bank-transfer-out",
+                "month": mk,
+                "income": acc["income"],
+                "net": acc["net"],
+                "persons": person_names,
+            }
+            if settings["track_balance"]:
+                acc_attrs["computed_balance"] = acc["computed_balance"]
+                acc_attrs["live_balance"] = acc["live_balance"]
             payloads.append(
                 (
                     f"sensor.huishoudboekje_rekening_{slug}_uitgaven",
                     acc["expenses"],
-                    {
-                        "friendly_name": f"Huishoudboekje {acc['name']} Uitgaven",
-                        "unit_of_measurement": currency,
-                        "device_class": "monetary",
-                        "state_class": "measurement",
-                        "icon": "mdi:bank-transfer-out",
-                        "month": mk,
-                        "income": acc["income"],
-                        "net": acc["net"],
-                        "persons": person_names,
-                        "computed_balance": acc["computed_balance"],
-                        "live_balance": acc["live_balance"],
-                    },
+                    acc_attrs,
                 )
             )
             payloads.append(

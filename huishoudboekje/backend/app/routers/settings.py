@@ -42,6 +42,8 @@ def update_settings(
         db.set_setting("publish_ha_sensors", "1" if payload.publish_ha_sensors else "0")
     if payload.sync_interval_seconds is not None:
         db.set_setting("sync_interval_seconds", str(payload.sync_interval_seconds))
+    if payload.track_balance is not None:
+        db.set_setting("track_balance", "1" if payload.track_balance else "0")
     background_tasks.add_task(ha.publish_sensors)
     return get_settings(db=db, ha=ha)
 

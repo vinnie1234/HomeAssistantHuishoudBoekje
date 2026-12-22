@@ -243,6 +243,7 @@ export function App() {
             persons={persons}
             monthKey={monthKey}
             currency={currency}
+            trackBalance={settings?.track_balance ?? false}
             selectedAccountId={selectedAccountId}
             selectedPersonId={selectedPersonId}
             onChangeMonth={(delta) => setMonthKey((m) => shiftMonthKey(m, delta))}
@@ -361,6 +362,7 @@ export function App() {
           account={accModal.account}
           persons={persons}
           entities={entities}
+          trackBalance={settings?.track_balance ?? false}
           onRefreshEntities={() => void loadEntities(true)}
           onClose={() => setAccModal({ open: false, account: null })}
           onSaved={() => {

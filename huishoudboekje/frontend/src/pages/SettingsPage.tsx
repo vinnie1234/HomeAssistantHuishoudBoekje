@@ -1,8 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Pencil, Plus, Trash2, UserPlus } from "lucide-react";
 import { api, formatMoney } from "../api";
 import type { Account, AppSettings, Category, Person } from "../types";
 import { IconBadge } from "../components/IconBadge";
+
+const ACCOUNT_TYPE_LABELS: Record<Account["account_type"], string> = {
+  checking: "Betaalrekening",
+  savings: "Spaarrekening",
+  creditcard: "Creditcard",
+  cash: "Contant",
+};
 
 export function SettingsPage({
   accounts,
@@ -30,8 +37,23 @@ export function SettingsPage({
   const [newPersonName, setNewPersonName] = useState("");
   const [monthStartDay, setMonthStartDay] = useState(String(settings?.month_start_day ?? 1));
   const [publishSensors, setPublishSensors] = useState(settings?.publish_ha_sensors ?? true);
+  const [trackBalance, setTrackBalance] = useState(settings?.track_balance ?? false);
   const [syncInterval, setSyncInterval] = useState(String(settings?.sync_interval_seconds ?? 60));
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!settings) return;
+    setMonthStartDay(String(settings.month_start_day));
+    setPublishSensors(settings.publish_ha_sensors);
+    setTrackBalance(settings.track_balance);
+    setSyncInterval(String(settings.sync_interval_seconds));
+  }, [settings]);
+
+  const toggleTrackBalance = async (next: boolean) => {
+    setTrackBalance(next);
+    await api.updateSettings({ track_balance: next });
+    onRefresh();
+  };
 
   const addPerson = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,6 +83,7 @@ export function SettingsPage({
     await api.updateSettings({
       month_start_day: Number(monthStartDay) || 1,
       publish_ha_sensors: publishSensors,
+      track_balance: trackBalance,
       sync_interval_seconds: Number(syncInterval) || 60,
     });
     setSavedMsg("Instellingen opgeslagen!");
@@ -71,20 +94,31 @@ export function SettingsPage({
     <div className="space-y-6">
       {/* Rekeningen */}
       <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-semibold text-base">Rekeningen & gekoppelde personen</h3>
             <p className="text-xs text-slate-500">
               Koppel elke rekening aan 1 persoon of meerdere personen (gezamenlijke rekening).
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onNewAccount}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold"
-          >
-            <Plus size={15} /> Rekening
-          </button>
+          <div className="flex items-center gap-3">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+              <input
+                type="checkbox"
+                checked={trackBalance}
+                onChange={(e) => void toggleTrackBalance(e.target.checked)}
+                className="rounded border-slate-300"
+              />
+              Saldo bijhouden
+            </label>
+            <button
+              type="button"
+              onClick={onNewAccount}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold"
+            >
+              <Plus size={15} /> Rekening
+            </button>
+          </div>
         </div>
 
         {accounts.length === 0 ? (
@@ -101,9 +135,13 @@ export function SettingsPage({
                       {acc.iban_last4 ? <span className="text-xs text-slate-500 ml-1.5">•••• {acc.iban_last4}</span> : null}
                     </div>
                     <div className="text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
-                      <span>
-                        Saldo: {formatMoney(acc.live_balance !== null ? acc.live_balance : acc.computed_balance, currency)}
-                      </span>
+                      {trackBalance ? (
+                        <span>
+                          Saldo: {formatMoney(acc.live_balance !== null ? acc.live_balance : acc.computed_balance, currency)}
+                        </span>
+                      ) : (
+                        <span>{ACCOUNT_TYPE_LABELS[acc.account_type]}</span>
+                      )}
                       {acc.persons.length > 0 && (
                         <span>
                           · {acc.persons.map((p) => `${p.name} (${p.share_percentage}%)`).join(", ")}
@@ -281,6 +319,15 @@ export function SettingsPage({
               className="rounded border-slate-300"
             />
             Sensoren pushen naar Home Assistant
+          </label>
+          <label className="flex items-center gap-2 text-sm cursor-pointer sm:col-span-3">
+            <input
+              type="checkbox"
+              checked={trackBalance}
+              onChange={(e) => setTrackBalance(e.target.checked)}
+              className="rounded border-slate-300"
+            />
+            Saldo bijhouden (startsaldo en live saldo per rekening tonen)
           </label>
           <div className="sm:col-span-3 flex items-center gap-3">
             <button

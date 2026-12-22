@@ -18,6 +18,7 @@ export function AccountModal({
   account,
   persons,
   entities,
+  trackBalance,
   onClose,
   onSaved,
   onRefreshEntities,
@@ -25,6 +26,7 @@ export function AccountModal({
   account: Account | null;
   persons: Person[];
   entities: HaEntity[];
+  trackBalance: boolean;
   onClose: () => void;
   onSaved: () => void;
   onRefreshEntities: () => void;
@@ -198,17 +200,19 @@ export function AccountModal({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1">Startsaldo (€)</label>
-              <input
-                type="number"
-                step="0.01"
-                value={initialBalance}
-                onChange={(e) => setInitialBalance(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 tabular-nums"
-              />
-            </div>
-            <div>
+            {trackBalance && (
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Startsaldo (€)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={initialBalance}
+                  onChange={(e) => setInitialBalance(e.target.value)}
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 tabular-nums"
+                />
+              </div>
+            )}
+            <div className={trackBalance ? "" : "sm:col-span-2"}>
               <label className="block text-xs font-medium text-slate-500 mb-1">Kleur</label>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {COLORS.map((c) => (
@@ -240,19 +244,21 @@ export function AccountModal({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-500 mb-1">
-              Live saldo entity uit Home Assistant (optioneel)
-            </label>
-            <EntitySelect
-              entities={entities}
-              value={balanceEntityId}
-              onChange={setBalanceEntityId}
-              onRefresh={onRefreshEntities}
-              allowEmpty
-              placeholder="Optioneel: bijv. sensor.ing_saldo"
-            />
-          </div>
+          {trackBalance && (
+            <div>
+              <label className="block text-xs font-medium text-slate-500 mb-1">
+                Live saldo entity uit Home Assistant (optioneel)
+              </label>
+              <EntitySelect
+                entities={entities}
+                value={balanceEntityId}
+                onChange={setBalanceEntityId}
+                onRefresh={onRefreshEntities}
+                allowEmpty
+                placeholder="Optioneel: bijv. sensor.ing_saldo"
+              />
+            </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-2">
             <button

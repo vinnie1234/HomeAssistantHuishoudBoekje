@@ -229,6 +229,7 @@ export interface AppSettings {
   month_start_day: number;
   publish_ha_sensors: boolean;
   sync_interval_seconds: number;
+  track_balance: boolean;
   ha_connected: boolean;
   ha_persons_count: number;
   published_sensors: PublishedSensor[];

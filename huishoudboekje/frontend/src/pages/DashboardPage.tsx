@@ -19,6 +19,7 @@ export function DashboardPage({
   persons,
   monthKey,
   currency,
+  trackBalance,
   selectedAccountId,
   selectedPersonId,
   onChangeMonth,
@@ -34,6 +35,7 @@ export function DashboardPage({
   persons: Person[];
   monthKey: string;
   currency: string;
+  trackBalance: boolean;
   selectedAccountId: string;
   selectedPersonId: string;
   onChangeMonth: (delta: number) => void;
@@ -256,7 +258,9 @@ export function DashboardPage({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold text-base">Uitgaven & saldo per rekening</h3>
+            <h3 className="font-semibold text-base">
+              {trackBalance ? "Uitgaven & saldo per rekening" : "Inkomsten & uitgaven per rekening"}
+            </h3>
             <span className="text-xs text-slate-500">Klik op een rekening om te filteren</span>
           </div>
           {summary.accounts.length === 0 ? (
@@ -301,10 +305,12 @@ export function DashboardPage({
                           </div>
                         </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-xs text-slate-500">{acc.live_balance !== null ? "Live saldo" : "Saldo"}</div>
-                        <div className="text-sm font-bold tabular-nums">{formatMoney(displayBalance, currency)}</div>
-                      </div>
+                      {trackBalance && (
+                        <div className="text-right shrink-0">
+                          <div className="text-xs text-slate-500">{acc.live_balance !== null ? "Live saldo" : "Saldo"}</div>
+                          <div className="text-sm font-bold tabular-nums">{formatMoney(displayBalance, currency)}</div>
+                        </div>
+                      )}
                     </div>
 
                     <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-2 text-xs tabular-nums">
