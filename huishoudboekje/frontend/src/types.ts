@@ -2,7 +2,7 @@ export type AccountType = "checking" | "savings" | "creditcard" | "cash";
 export type CategoryKind = "expense" | "income" | "both";
 export type TransactionKind = "expense" | "income" | "transfer";
 export type TransactionStatus = "booked" | "planned" | "skipped";
-export type TransactionSource = "manual" | "entity" | "recurring" | "csv_import";
+export type TransactionSource = "manual" | "entity" | "recurring" | "csv_import" | "pdf_import";
 export type SourceType = "manual" | "entity";
 export type EntityMode = "scheduled_value" | "monthly_running" | "delta_on_change" | "value_on_change";
 export type Frequency = "daily" | "weekly" | "monthly" | "yearly";
@@ -233,4 +233,143 @@ export interface AppSettings {
   ha_connected: boolean;
   ha_persons_count: number;
   published_sensors: PublishedSensor[];
+}
+
+export type PdfImportAction = "import" | "skip" | "match_recurring" | "update_existing";
+export type PdfMatchStatus =
+  | "new"
+  | "duplicate"
+  | "possible_duplicate"
+  | "recurring_match"
+  | "ambiguous_recurring"
+  | "unclear";
+
+export interface PdfMetadata {
+  iban: string | null;
+  iban_last4: string | null;
+  account_holder: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  created_date: string | null;
+  statement_year: number | null;
+  opening_balance: number | null;
+  closing_balance: number | null;
+  balance_check_ok: boolean | null;
+  balance_difference: number | null;
+  parser_warnings: string[];
+}
+
+export interface PdfMatchedTransactionInfo {
+  id: string;
+  date: string;
+  name: string;
+  amount: number;
+  kind: TransactionKind;
+  source: TransactionSource;
+  account_name: string | null;
+  score?: number;
+  reason?: string;
+}
+
+export interface PdfMatchedRecurringInfo {
+  recurring_rule_id: string;
+  rule_name: string;
+  occurrence_date: string;
+  expected_amount: number;
+  kind: TransactionKind;
+  category_id?: string | null;
+  person_id?: string | null;
+  reason?: string;
+}
+
+export interface PdfImportCandidate {
+  row_index: number;
+  date: string;
+  name: string;
+  raw_description: string;
+  kind: TransactionKind;
+  amount: number;
+  account_id: string | null;
+  to_account_id: string | null;
+  category_id: string | null;
+  category_reason: string | null;
+  person_id: string | null;
+  notes: string | null;
+  counterparty_iban: string | null;
+  transaction_code: string | null;
+  balance_after: number | null;
+  parse_warnings: string[];
+  action: PdfImportAction;
+  match_status: PdfMatchStatus;
+  confidence: "high" | "medium" | "low";
+  needs_review: boolean;
+  review_reasons: string[];
+  matched_transaction: PdfMatchedTransactionInfo | null;
+  possible_duplicates: PdfMatchedTransactionInfo[];
+  matched_recurring: PdfMatchedRecurringInfo | null;
+  possible_recurring: PdfMatchedRecurringInfo[];
+  existing_transaction_id?: string | null;
+}
+
+export interface PdfAvailableRule {
+  id: string;
+  name: string;
+  kind: TransactionKind;
+  account_id: string;
+  category_id: string | null;
+  person_id: string | null;
+  effective_amount: number;
+}
+
+export interface PdfNearbyTransaction {
+  id: string;
+  date: string;
+  name: string;
+  amount: number;
+  kind: TransactionKind;
+  account_id: string;
+  account_name: string | null;
+  source: TransactionSource;
+}
+
+export interface PdfImportPreviewResponse {
+  file_name: string;
+  metadata: PdfMetadata;
+  parsed_items: Record<string, unknown>[];
+  detected_account_id: string | null;
+  account_match_reason: string | null;
+  summary: {
+    total: number;
+    new_count: number;
+    duplicate_count: number;
+    recurring_match_count: number;
+    needs_review_count: number;
+    transfer_count: number;
+  };
+  candidates: PdfImportCandidate[];
+  available_recurring_rules: PdfAvailableRule[];
+  nearby_transactions: PdfNearbyTransaction[];
+}
+
+export interface PdfCommitItem {
+  action: PdfImportAction;
+  date: string;
+  name: string;
+  kind: TransactionKind;
+  amount: number;
+  account_id?: string | null;
+  to_account_id?: string | null;
+  category_id?: string | null;
+  person_id?: string | null;
+  notes?: string | null;
+  recurring_rule_id?: string | null;
+  occurrence_date?: string | null;
+  existing_transaction_id?: string | null;
+}
+
+export interface PdfCommitResult {
+  imported: number;
+  matched_recurring: number;
+  updated: number;
+  skipped: number;
 }

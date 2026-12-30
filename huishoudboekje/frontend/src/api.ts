@@ -5,6 +5,10 @@ import type {
   EntitySnapshot,
   HaEntity,
   MonthlySummary,
+  PdfCommitItem,
+  PdfCommitResult,
+  PdfImportPreviewResponse,
+  PdfMetadata,
   Person,
   PublishedSensor,
   RecurringRule,
@@ -102,6 +106,44 @@ export const api = {
     notes_col?: string | null;
     default_category_id?: string | null;
   }) => request<{ imported: number }>("/transactions/import/commit", { method: "POST", body: JSON.stringify(data) }),
+
+  previewPdf: async (file: File, accountId?: string): Promise<PdfImportPreviewResponse> => {
+    const form = new FormData();
+    form.append("file", file);
+    if (accountId) form.append("account_id", accountId);
+    const res = await fetch("./api/transactions/import/pdf/preview", {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) {
+      let msg = `Fout (${res.status})`;
+      try {
+        const body = await res.json();
+        if (body?.detail) msg = String(body.detail);
+      } catch {
+        // ignore non-json
+      }
+      throw new Error(msg);
+    }
+    return res.json() as Promise<PdfImportPreviewResponse>;
+  },
+
+  matchPdf: (data: { account_id: string | null; metadata: PdfMetadata; items: Record<string, unknown>[] }) =>
+    request<Omit<PdfImportPreviewResponse, "file_name" | "metadata" | "parsed_items">>("/transactions/import/pdf/match", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  commitPdf: (data: {
+    account_id: string;
+    iban_last4?: string | null;
+    save_iban_last4?: boolean;
+    items: PdfCommitItem[];
+  }) =>
+    request<PdfCommitResult>("/transactions/import/pdf/commit", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
 
   getMonthlySummary: (params: { month?: string; account_id?: string; person_id?: string }) => {
     const q = new URLSearchParams();

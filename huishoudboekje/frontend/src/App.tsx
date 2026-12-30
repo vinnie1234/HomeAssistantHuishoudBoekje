@@ -28,6 +28,7 @@ import type {
 import { AccountModal } from "./components/AccountModal";
 import { CategoryModal } from "./components/CategoryModal";
 import { CsvImportModal } from "./components/CsvImportModal";
+import { PdfImportModal } from "./components/PdfImportModal";
 import { RecurringModal } from "./components/RecurringModal";
 import { TransactionModal } from "./components/TransactionModal";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
@@ -91,6 +92,7 @@ export function App() {
     category: null,
   });
   const [csvOpen, setCsvOpen] = useState(false);
+  const [pdfOpen, setPdfOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -272,6 +274,7 @@ export function App() {
             onNewTransaction={() => setTxModal({ open: true, tx: null, kind: "expense" })}
             onEditTransaction={(tx) => setTxModal({ open: true, tx, kind: tx.kind })}
             onOpenCsvImport={() => setCsvOpen(true)}
+            onOpenPdfImport={() => setPdfOpen(true)}
             onRefresh={() => void loadAll()}
           />
         )}
@@ -390,6 +393,20 @@ export function App() {
           onClose={() => setCsvOpen(false)}
           onImported={() => {
             setCsvOpen(false);
+            void loadAll();
+          }}
+        />
+      )}
+
+      {pdfOpen && (
+        <PdfImportModal
+          accounts={accounts}
+          categories={categories}
+          persons={persons}
+          currency={currency}
+          onClose={() => setPdfOpen(false)}
+          onImported={() => {
+            setPdfOpen(false);
             void loadAll();
           }}
         />

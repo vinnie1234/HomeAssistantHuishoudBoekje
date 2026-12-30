@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileText, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { api, formatDateNl, formatMoney, formatMonthLabel } from "../api";
 import type { Account, Category, Person, Transaction } from "../types";
 import { IconBadge } from "../components/IconBadge";
@@ -15,6 +15,7 @@ export function TransactionsPage({
   onNewTransaction,
   onEditTransaction,
   onOpenCsvImport,
+  onOpenPdfImport,
   onRefresh,
 }: {
   transactions: Transaction[];
@@ -27,6 +28,7 @@ export function TransactionsPage({
   onNewTransaction: () => void;
   onEditTransaction: (tx: Transaction) => void;
   onOpenCsvImport: () => void;
+  onOpenPdfImport: () => void;
   onRefresh: () => void;
 }) {
   const [search, setSearch] = useState("");
@@ -101,6 +103,13 @@ export function TransactionsPage({
           >
             <Download size={14} /> CSV Export
           </a>
+          <button
+            type="button"
+            onClick={onOpenPdfImport}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/70"
+          >
+            <FileText size={14} /> Rabobank PDF
+          </button>
           <button
             type="button"
             onClick={onOpenCsvImport}
@@ -195,6 +204,11 @@ export function TransactionsPage({
                       {tx.source === "recurring" && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300">
                           Terugkerend
+                        </span>
+                      )}
+                      {tx.source === "pdf_import" && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
+                          PDF
                         </span>
                       )}
                       {tx.status === "planned" && (
