@@ -67,6 +67,18 @@ CATEGORY_KEYWORD_RULES: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = [
             "poiesz",
             "boni ",
             "nettorama",
+            "flink",
+            "gorillas",
+            "getir",
+            "ochama",
+            "marqt",
+            "odin",
+            "supermarkt",
+            "toko",
+            "avondwinkel",
+            "groenteboer",
+            "visboer",
+            "kaasboer",
         ),
     ),
     (
@@ -123,6 +135,11 @@ CATEGORY_KEYWORD_RULES: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = [
             "pure energie",
             "oxxio",
             "energiedirect",
+            "anwb energie",
+            "zonneplan",
+            "engie",
+            "vrijopnaam",
+            "energie",
             "vitens",
             "evides",
             "waternet",
@@ -208,17 +225,74 @@ CATEGORY_KEYWORD_RULES: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = [
             "hbo max",
             "apple.com/bill",
             "itunes",
-            "google *",
+            "google play",
             "google one",
+            "google cloud",
+            "google workspace",
+            "google storage",
             "youtube",
             "microsoft",
             "adobe",
             "amazon prime",
             "basic-fit",
             "sportcity",
+        ),
+    ),
+    (
+        "cat_kansspelen",
+        ("kansspel", "loterij", "gokken", "casino"),
+        (
+            "vriendenloterij",
+            "vrienden loterij",
+            "postcodeloterij",
+            "postcode loterij",
+            "staatsloterij",
+            "nederlandse loterij",
+            "bankgiroloterij",
+            "bankgiro loterij",
+            "zorgloterij",
+            "loterij",
+            "lotto",
+            "eurojackpot",
+            "toto ",
+            "holland casino",
+            "krasloten",
+            "unibet",
+            "betcity",
+            "kansino",
+            "circus",
+            "jacks",
+            "bet365",
+        ),
+    ),
+    (
+        "cat_rente",
+        ("rente", "bankkosten", "financieel"),
+        (
+            "debetrente",
+            "creditrente",
+            "debet rente",
+            "rente ",
+        ),
+    ),
+    (
+        "cat_bankkosten",
+        ("bankkosten", "bank", "financieel"),
+        (
+            "rabo standaard",
+            "rabo basispakket",
             "rabo totaalpakket",
             "rabo directpakket",
-            "rabo basispakket",
+            "rabo jongerenpakket",
+            "rabo studentenpakket",
+            "rabo oranjepakket",
+            "rabo plus",
+            "vervangen betaalpas",
+            "betaalpas",
+            "bankkosten",
+            "rabobank kosten",
+            "incassokosten",
+            "administratiekosten",
         ),
     ),
     (
@@ -279,6 +353,54 @@ CATEGORY_KEYWORD_RULES: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = [
             "bar ",
             "bioscoop",
             "ticketmaster",
+            "febo",
+            "snackbar",
+            "cafetaria",
+            "friet",
+            "pizzeria",
+            "sushi",
+            "shawarma",
+            "shoarma",
+            "doner",
+            "kebab",
+            "subway",
+            "five guys",
+            "dunkin",
+            "la place",
+            "smullers",
+            "stadion",
+            "arena",
+            "ziggo dome",
+            "afas live",
+            "paradiso",
+            "melkweg",
+            "tivoli",
+            "ajax",
+            "feyenoord",
+            "psv ",
+            "knvb",
+            "museum",
+            "dierentuin",
+            "artis",
+            "blijdorp",
+            "walibi",
+            "concert",
+            "festival",
+        ),
+    ),
+    (
+        "cat_vakantie",
+        ("vakantie", "reizen", "vrije tijd"),
+        (
+            "vakantie",
+            "corendon",
+            "tui ",
+            "transavia",
+            "klm ",
+            "easyjet",
+            "ryanair",
+            "schiphol",
+            "eurostar",
         ),
     ),
     (
@@ -324,8 +446,18 @@ CATEGORY_KEYWORD_RULES: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = [
             "peaks",
             "bux",
             "beleggen",
+            "beleggersrekening",
+            "rabo beleggersrekening",
+            "rabo spaarrekening",
             "rabo doelsparen",
             "spaarrekening",
+            "spaarpot",
+            "slimme overboeking",
+            "semmie",
+            "raisin",
+            "bitvavo",
+            "etoro",
+            "trading 212",
         ),
     ),
 ]
@@ -346,7 +478,19 @@ INCOME_KEYWORD_RULES: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = [
         ("freelance", "verkoop", "bijverdienste"),
         ("tikkie", "betaalverzoek", "marktplaats", "vinted", "factuur"),
     ),
+    (
+        "cat_overig_in",
+        ("rente", "sparen", "overige inkomsten"),
+        ("creditrente", "spaarrente", "rente "),
+    ),
 ]
+
+FALLBACK_CANONICAL_CATS: dict[str, str] = {
+    "cat_kansspelen": "cat_vrije_tijd",
+    "cat_vakantie": "cat_vrije_tijd",
+    "cat_rente": "cat_overig_uit",
+    "cat_bankkosten": "cat_overig_uit",
+}
 
 
 MERCHANT_ALIASES: dict[str, str] = {
@@ -422,6 +566,14 @@ def _keyword_matches(raw_kw: str, haystack: str) -> bool:
     return nkw in haystack
 
 
+def _clean_description_for_category(raw_description: str) -> str:
+    """Remove payment-terminal noise (Google Pay Token, Pas, Terminal, Van:) before keyword matching."""
+    cleaned = re.sub(r"google\s+pay\s+token\s*:?\s*\S*", " ", raw_description or "", flags=re.IGNORECASE)
+    cleaned = re.sub(r"\b(?:pas|terminal|appr\s*cd|verwerkingsdatum)\s*:?\s*\S*", " ", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bvan\s*:\s*[^\n]+?(?=\s+naar\s*:|$)", " ", cleaned, flags=re.IGNORECASE)
+    return _normalize_text(cleaned)
+
+
 def _match_category_id(
     name: str,
     raw_description: str,
@@ -445,25 +597,51 @@ def _match_category_id(
         if len(hist_key) >= 4 and hist_key in norm_name and cid in valid_cats:
             return cid, f"Herkend via eerdere boeking ({valid_cats[cid]['name']})"
 
-    # 2. Built-in Dutch merchant/keyword classifier mapped to actual DB categories
-    haystack = f" {_normalize_text(name)} {_normalize_text(raw_description)} "
+    # 2. Built-in Dutch merchant/keyword classifier (check clean name first, then stripped description)
+    # Pick the most specific (longest) matching keyword so e.g. 'anwb energie' beats 'anwb',
+    # and 'vattenfall incharge' beats 'vattenfall'.
+    name_haystack = f" {_normalize_text(name)} "
+    desc_haystack = f" {_clean_description_for_category(raw_description)} "
     rules = INCOME_KEYWORD_RULES if kind == "income" else CATEGORY_KEYWORD_RULES
 
-    for canonical_id, cat_name_hints, keywords in rules:
-        matched_kw = next((kw for kw in keywords if _keyword_matches(kw, haystack)), None)
-        if not matched_kw:
-            continue
+    for haystack in (name_haystack, f"{name_haystack} {desc_haystack}"):
+        best_match: tuple[int, dict[str, Any], str] | None = None
+        for canonical_id, cat_name_hints, keywords in rules:
+            matching_kws = [kw for kw in keywords if _keyword_matches(kw, haystack)]
+            if not matching_kws:
+                continue
+            longest_kw = max(matching_kws, key=lambda k: len(_normalize_text(k)))
 
-        # Find matching category in DB: canonical ID first, then category name keyword match
-        target_cat = valid_cats.get(canonical_id)
-        if not target_cat:
-            for c in valid_cats.values():
-                cname = c["name"].lower()
-                if any(hint in cname for hint in cat_name_hints):
-                    target_cat = c
-                    break
-        if target_cat:
+            # Find matching category in DB: canonical ID first, then name hints, then fallback
+            target_cat = valid_cats.get(canonical_id)
+            if not target_cat:
+                for hint in cat_name_hints:
+                    for c in valid_cats.values():
+                        if hint in c["name"].lower():
+                            target_cat = c
+                            break
+                    if target_cat:
+                        break
+            if not target_cat and canonical_id in FALLBACK_CANONICAL_CATS:
+                target_cat = valid_cats.get(FALLBACK_CANONICAL_CATS[canonical_id])
+            if target_cat:
+                score = len(_normalize_text(longest_kw))
+                if best_match is None or score > best_match[0]:
+                    best_match = (score, target_cat, longest_kw)
+
+        if best_match is not None:
+            _, target_cat, matched_kw = best_match
             return target_cat["id"], f"Automatisch herkend op '{matched_kw.strip()}' ({target_cat['name']})"
+
+    # 3. Direct match against user's own category names (e.g. custom category 'Kansspelen', 'Sport', 'Rente')
+    combined_haystack = f"{name_haystack} {desc_haystack}"
+    for c in valid_cats.values():
+        if c["id"] in ("cat_overig_uit", "cat_overig_in"):
+            continue
+        cat_tokens = [t for t in _normalize_text(c["name"]).split() if len(t) >= 4 and t not in STOP_WORDS]
+        for ct in cat_tokens:
+            if f" {ct} " in combined_haystack or ct in combined_haystack:
+                return c["id"], f"Herkend op categorienaam '{c['name']}'"
 
     return None, None
 

@@ -69,7 +69,10 @@ RABO_CODES = {
     "wb",
 }
 
-IBAN_RE = re.compile(r"\b([A-Z]{2}\d{2}\s?[A-Z0-9]{4}(?:\s?\d{4}){2,4}(?:\s?\d{1,4})?)\b")
+IBAN_RE = re.compile(
+    r"\b(NL\d{2}\s?[A-Z]{4}\s?\d{4}\s?\d{4}\s?\d{2}(?![0-9])|"
+    r"[A-Z]{2}\d{2}\s?[A-Z0-9]{4}(?:\s?\d{4}){2,4}(?:\s?\d{1,4})?(?![0-9]))"
+)
 DATE_FULL_RE = re.compile(r"^(\d{2}[-/]\d{2}[-/]\d{2,4}|\d{4}[-/]\d{2}[-/]\d{2})\b")
 DATE_SHORT_RE = re.compile(r"^(\d{1,2}-\d{1,2})(?!\d|[-/]\d)")
 DATE_TEXT_RE = re.compile(
@@ -661,12 +664,12 @@ def _clean_transaction_block(
         counterparty_iban = cand
         break
 
-    # Remove counterparty IBAN & Rabo code from the primary name candidate line
+    # Remove own/counterparty IBAN from the primary name candidate line
     first_line_clean = " ".join(first_tokens).strip()
-    if counterparty_iban:
-        # Remove formatted or unformatted IBAN from first line
+    ibans_to_strip = {x for x in (own_iban, counterparty_iban) if x}
+    if ibans_to_strip:
         first_line_clean = IBAN_RE.sub(
-            lambda m: "" if _normalize_iban(m.group(1)) == counterparty_iban else m.group(0),
+            lambda m: "" if _normalize_iban(m.group(1)) in ibans_to_strip else m.group(0),
             first_line_clean,
         ).strip()
 
@@ -704,6 +707,14 @@ def _clean_transaction_block(
 
     if not name and desc_parts:
         name = desc_parts[0][:120]
+    if name.lower() in ("rabobank", "rabo") and desc_parts:
+        specific = [
+            p
+            for p in desc_parts
+            if p.lower() not in ("kosten", "diverse boekingen") and not p.lower().startswith("periode ")
+        ]
+        if specific:
+            name = f"{name} - {specific[0]}"
     if not name:
         name = "Rabobank boeking"
 

@@ -264,7 +264,7 @@ def test_pdf_import_preview_match_dedup_recurring_and_commit(client: TestClient)
                 # 4. Transfer to savings
                 (40, 640, "15-12"),
                 (95, 640, "tb"),
-                (130, 640, "NL44 RABO 0111 2222 9999 Spaarrekening"),
+                (130, 640, "NL44 RABO 0111 2299 99 Spaarrekening"),
                 (380, 640, "250,00"),
                 # 5. Jumbo (auto category Boodschappen)
                 (40, 615, "18-12"),
@@ -471,3 +471,170 @@ def test_real_rabobank_rente_datum_header_bolcom_and_appie_alias(client: TestCli
     assert cands[2]["amount"] == 2904.00
     assert cands[2]["category_id"] == "cat_salaris"
     assert cands[2]["needs_review"] is False
+
+
+def test_rabobank_db_bank_fees_interest_and_kansspelen_categories(client: TestClient):
+    client.post("/api/accounts", json={"name": "Rabo", "account_type": "checking", "iban_last4": "9480"})
+    cat_kans = client.post(
+        "/api/categories",
+        json={"name": "Kansspelen", "kind": "expense", "icon": "ticket", "color": "#f59e0b"},
+    ).json()
+    cat_bank = client.post(
+        "/api/categories",
+        json={"name": "Bankkosten & Rente", "kind": "expense", "icon": "landmark", "color": "#64748b"},
+    ).json()
+
+    pdf_bytes = _build_pdf(
+        [
+            [
+                (40, 800, "NL96 RABO 0355 1394 80 EUR"),
+                (35, 760, "Rente"),
+                (70, 760, "Type"),
+                (105, 760, "Tegenrekening"),
+                (210, 760, "Naam/omschrijving"),
+                (400, 760, "Bedrag af (debet)"),
+                (500, 760, "Bedrag bij (credit)"),
+                (35, 749, "datum"),
+                # 1. Debetrente with own IBAN printed in Tegenrekening
+                (35, 725, "01-11"),
+                (70, 725, "db"),
+                (105, 725, "NL96 RABO 0355 1394 80"),
+                (210, 725, "Rabobank"),
+                (458, 725, "2,69"),
+                (210, 713, "Debetrente"),
+                (210, 701, "Periode 01-10-2026 t/m 31-10-2026"),
+                (210, 689, "Verwerkingsdatum: 02-11-2026"),
+                # 2. Vervangen betaalpas
+                (35, 665, "01-11"),
+                (70, 665, "db"),
+                (105, 665, "NL96 RABO 0355 1394 80"),
+                (210, 665, "Rabobank"),
+                (458, 665, "4,95"),
+                (210, 653, "Kosten"),
+                (210, 641, "Vervangen betaalpas(sen)"),
+                (210, 629, "Verwerkingsdatum: 02-11-2026"),
+                # 3. Rabo Standaard
+                (35, 605, "01-11"),
+                (70, 605, "db"),
+                (105, 605, "NL96 RABO 0355 1394 80"),
+                (210, 605, "Rabobank"),
+                (458, 605, "3,60"),
+                (210, 593, "Kosten"),
+                (210, 581, "Rabo Standaard"),
+                (210, 569, "Verwerkingsdatum: 02-11-2026"),
+                # 4. VriendenLoterij -> Kansspelen
+                (35, 545, "02-11"),
+                (70, 545, "ei"),
+                (210, 545, "VriendenLoterij"),
+                (458, 545, "16,00"),
+                (210, 533, "Verwerkingsdatum: 02-11-2026"),
+            ]
+        ]
+    )
+
+    resp = client.post(
+        "/api/transactions/import/pdf/preview",
+        files={"file": ("rabo.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert resp.status_code == 200, resp.text
+    cands = resp.json()["candidates"]
+    assert len(cands) == 4
+
+    assert cands[0]["name"] == "Rabobank - Debetrente"
+    assert cands[0]["category_id"] == cat_bank["id"]
+
+    assert cands[1]["name"] == "Rabobank - Vervangen betaalpas(sen)"
+    assert cands[1]["category_id"] == cat_bank["id"]
+
+    assert cands[2]["name"] == "Rabobank - Rabo Standaard"
+    assert cands[2]["category_id"] == cat_bank["id"]
+
+    assert cands[3]["name"] == "VriendenLoterij"
+    assert cands[3]["category_id"] == cat_kans["id"]
+    assert cands[3]["needs_review"] is False
+
+
+def test_google_pay_token_does_not_override_categories_and_new_merchants(client: TestClient):
+    client.post("/api/accounts", json={"name": "Rabo", "account_type": "checking", "iban_last4": "9480"})
+
+    pdf_bytes = _build_pdf(
+        [
+            [
+                (40, 800, "NL96 RABO 0355 1394 80 EUR"),
+                (35, 760, "Rente"),
+                (70, 760, "Type"),
+                (105, 760, "Tegenrekening"),
+                (210, 760, "Naam/omschrijving"),
+                (400, 760, "Bedrag af (debet)"),
+                (500, 760, "Bedrag bij (credit)"),
+                (35, 749, "datum"),
+                # 1. Flink BV
+                (35, 725, "09-11"),
+                (70, 725, "id"),
+                (210, 725, "Flink BV"),
+                (458, 725, "27,34"),
+                # 2. Cafe BaCo BV with Google Pay Token
+                (35, 700, "13-11"),
+                (70, 700, "bc"),
+                (210, 700, "Cafe BaCo BV"),
+                (458, 700, "7,50"),
+                (210, 688, ". Appr Cd: 461C38 Google Pay Token: 5xxxx0760"),
+                # 3. FEBO Arena with Google Pay Token
+                (35, 665, "13-11"),
+                (70, 665, "bc"),
+                (210, 665, "FEBO Arena"),
+                (458, 665, "4,00"),
+                (210, 653, ". Appr Cd: 461C38 Google Pay Token: 5xxxx0760"),
+                # 4. Stadion Amsterdam B.V. with Google Pay Token
+                (35, 630, "14-11"),
+                (70, 630, "bc"),
+                (210, 630, "Stadion Amsterdam B.V."),
+                (458, 630, "22,95"),
+                (210, 618, ". Appr Cd: 461C38 Google Pay Token: 5xxxx0760"),
+                # 5. Birlik Supermarkt with Google Pay Token
+                (35, 595, "21-11"),
+                (70, 595, "bc"),
+                (210, 595, "Birlik Supermarkt"),
+                (458, 595, "41,17"),
+                (210, 583, ". Appr Cd: 461C38 Google Pay Token: 5xxxx0760"),
+                # 6. Vakantie (slimme overboeking Van: Rabo Standaard)
+                (35, 560, "23-11"),
+                (70, 560, "bg"),
+                (210, 560, "Vakantie"),
+                (458, 560, "125,00"),
+                (210, 548, "Uitgevoerde slimme overboeking: 'Vakantie' Van: Rabo Standaard Naar: Vakantie"),
+                # 7. Rabo BeleggersRekening
+                (35, 525, "23-11"),
+                (70, 525, "bg"),
+                (210, 525, "Rabo BeleggersRekening"),
+                (458, 525, "200,00"),
+                (
+                    210,
+                    513,
+                    "Uitgevoerde slimme overboeking: 'Beleggen' Van: Rabo Standaard Naar: Rabo BeleggersRekening",
+                ),
+                # 8. ANWB Energie B.V. -> Energie & Water (not Vervoer!)
+                (35, 490, "27-11"),
+                (70, 490, "ei"),
+                (210, 490, "ANWB Energie B.V."),
+                (458, 490, "56,48"),
+            ]
+        ]
+    )
+
+    resp = client.post(
+        "/api/transactions/import/pdf/preview",
+        files={"file": ("rabo.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert resp.status_code == 200, resp.text
+    cands = resp.json()["candidates"]
+    assert len(cands) == 8
+
+    assert cands[0]["category_id"] == "cat_boodschappen"  # Flink BV
+    assert cands[1]["category_id"] == "cat_vrije_tijd"  # Cafe BaCo BV
+    assert cands[2]["category_id"] == "cat_vrije_tijd"  # FEBO Arena
+    assert cands[3]["category_id"] == "cat_vrije_tijd"  # Stadion Amsterdam B.V.
+    assert cands[4]["category_id"] == "cat_boodschappen"  # Birlik Supermarkt
+    assert cands[5]["category_id"] == "cat_vrije_tijd"  # Vakantie (not cat_bankkosten!)
+    assert cands[6]["category_id"] == "cat_sparen"  # Rabo BeleggersRekening
+    assert cands[7]["category_id"] == "cat_energie"  # ANWB Energie B.V.
