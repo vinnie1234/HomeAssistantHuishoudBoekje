@@ -139,10 +139,11 @@ class PdfLine:
 @dataclass
 class ColumnLayout:
     header_top: float
-    debet_cx: float | None = None
-    credit_cx: float | None = None
-    amount_cx: float | None = None
-    balance_cx: float | None = None
+    header_bottom: float
+    debet_span: tuple[float, float] | None = None
+    credit_span: tuple[float, float] | None = None
+    amount_span: tuple[float, float] | None = None
+    balance_span: tuple[float, float] | None = None
     code_x: tuple[float, float] | None = None
     desc_x: tuple[float, float] | None = None
 
@@ -225,50 +226,116 @@ def _group_words_into_lines(words: list[dict[str, Any]], tolerance: float = 3.2)
 
 
 def _detect_column_layout(lines: list[PdfLine]) -> ColumnLayout | None:
-    """Detect column header positions on a page (Datum, Omschrijving, Af/Debet, Bij/Credit, Bedrag, Saldo)."""
-    for line in lines:
+    """Detect column header positions on a page (supports single-line and 2-line wrapped Rabobank headers)."""
+    for idx, line in enumerate(lines):
         low = line.text.lower()
-        has_date = "datum" in low
+        next_low = (
+            lines[idx + 1].text.lower() if idx + 1 < len(lines) and (lines[idx + 1].top - line.top) <= 18.0 else ""
+        )
+        combined_low = f"{low} {next_low}"
+
+        has_date_col = "datum" in combined_low or "rente" in low
+        has_desc_col = any(k in combined_low for k in ("omschrijving", "naam", "tegenrekening"))
         has_money_col = any(k in low for k in ("bedrag", "debet", "credit", "af", "bij", "saldo"))
-        if not (has_date and has_money_col):
+        if not (has_money_col and (has_date_col or has_desc_col)):
             continue
 
-        layout = ColumnLayout(header_top=line.top)
-        for w in line.words:
+        header_bottom = line.top
+        if next_low.strip() in ("datum", "rente datum", "opnamedatum"):
+            header_bottom = lines[idx + 1].top
+
+        layout = ColumnLayout(header_top=line.top, header_bottom=header_bottom)
+
+        # Group multi-word column headers like "Bedrag af (debet)" and "Bedrag bij (credit)"
+        words = line.words
+        i = 0
+        while i < len(words):
+            w = words[i]
             t = w.text.lower().strip(":.")
-            center = (w.x0 + w.x1) / 2.0
-            if t in ("af", "debet", "afschrijving"):
-                layout.debet_cx = center
-            elif t in ("bij", "credit", "bijschrijving"):
-                layout.credit_cx = center
+
+            # Multi-word "Bedrag af (debet)" / "Bedrag bij (credit)" / "Bedrag af" / "Bedrag bij"
+            if t == "bedrag" and i + 1 < len(words):
+                nxt = words[i + 1].text.lower().strip(":.()")
+                if nxt in ("af", "debet", "bij", "credit"):
+                    end_x1 = words[i + 1].x1
+                    consumed = 2
+                    if i + 2 < len(words):
+                        trd = words[i + 2].text.lower().strip(":.()")
+                        if trd in ("debet", "credit", "af", "bij") and (words[i + 2].x0 - words[i + 1].x1) < 25:
+                            end_x1 = words[i + 2].x1
+                            consumed = 3
+                    span = (w.x0, end_x1)
+                    if nxt in ("af", "debet"):
+                        layout.debet_span = span
+                    else:
+                        layout.credit_span = span
+                    i += consumed
+                    continue
+
+            if t in ("af", "debet", "(debet)", "afschrijving"):
+                end_x1 = w.x1
+                if i + 1 < len(words) and words[i + 1].text.lower().strip("()") in ("debet", "af"):
+                    end_x1 = words[i + 1].x1
+                    i += 1
+                layout.debet_span = (w.x0, end_x1)
+            elif t in ("bij", "credit", "(credit)", "bijschrijving"):
+                end_x1 = w.x1
+                if i + 1 < len(words) and words[i + 1].text.lower().strip("()") in ("credit", "bij"):
+                    end_x1 = words[i + 1].x1
+                    i += 1
+                layout.credit_span = (w.x0, end_x1)
             elif t.startswith("bedrag"):
-                layout.amount_cx = center
+                layout.amount_span = (w.x0, w.x1)
             elif t.startswith("saldo"):
-                layout.balance_cx = center
+                layout.balance_span = (w.x0, w.x1)
             elif t in ("code", "type", "mutatiesoort"):
                 layout.code_x = (w.x0 - 10.0, w.x1 + 20.0)
-            elif t in ("omschrijving", "naam", "tegenpartij"):
+            elif "omschrijving" in t or "naam" in t:
                 layout.desc_x = (w.x0 - 10.0, w.x1 + 120.0)
-        return layout
+            i += 1
+
+        if (
+            layout.debet_span is not None
+            or layout.credit_span is not None
+            or layout.amount_span is not None
+            or layout.balance_span is not None
+        ):
+            return layout
     return None
 
 
 def _classify_column(word: PdfWord, layout: ColumnLayout) -> str | None:
-    """Assign an amount word to the nearest detected money column center."""
-    cols: list[tuple[str, float]] = []
-    if layout.debet_cx is not None:
-        cols.append(("debet", layout.debet_cx))
-    if layout.credit_cx is not None:
-        cols.append(("credit", layout.credit_cx))
-    if layout.amount_cx is not None:
-        cols.append(("amount", layout.amount_cx))
-    if layout.balance_cx is not None:
-        cols.append(("balance", layout.balance_cx))
+    """Assign an amount word to the matching or nearest detected money column."""
+    cols: list[tuple[str, tuple[float, float]]] = []
+    if layout.debet_span is not None:
+        cols.append(("debet", layout.debet_span))
+    if layout.credit_span is not None:
+        cols.append(("credit", layout.credit_span))
+    if layout.amount_span is not None:
+        cols.append(("amount", layout.amount_span))
+    if layout.balance_span is not None:
+        cols.append(("balance", layout.balance_span))
     if not cols:
         return None
+
     w_cx = (word.x0 + word.x1) / 2.0
-    best_col, best_cx = min(cols, key=lambda item: abs(w_cx - item[1]))
-    if abs(w_cx - best_cx) <= 75.0:
+
+    # 1. Exact/near containment within header phrase span [x0 - 20, x1 + 15]
+    contained = [
+        (name, span)
+        for name, span in cols
+        if (span[0] - 20.0) <= w_cx <= (span[1] + 15.0) or (span[0] - 15.0) <= word.x1 <= (span[1] + 15.0)
+    ]
+    if len(contained) == 1:
+        return contained[0][0]
+
+    # 2. Nearest column by minimum distance to center / right edge (numbers are right-aligned under headers)
+    def _dist(span: tuple[float, float]) -> float:
+        col_cx = (span[0] + span[1]) / 2.0
+        return min(abs(w_cx - col_cx), abs(word.x1 - span[1]))
+
+    best_col, best_span = min(cols, key=lambda item: _dist(item[1]))
+    if _dist(best_span) <= 75.0:
         return best_col
     return None
 
@@ -524,10 +591,10 @@ def _extract_amounts_from_words(
     ambiguous = False
 
     if layout and (
-        layout.debet_cx is not None
-        or layout.credit_cx is not None
-        or layout.amount_cx is not None
-        or layout.balance_cx is not None
+        layout.debet_span is not None
+        or layout.credit_span is not None
+        or layout.amount_span is not None
+        or layout.balance_span is not None
     ):
         remaining_hits = []
         for w, val, sign_kind in amount_hits:
@@ -691,15 +758,24 @@ def parse_rabobank_pdf(pdf_bytes: bytes) -> ParsedPdfResult:
     warnings: list[str] = []
 
     raw_blocks: list[tuple[str, list[PdfWord], list[PdfLine], ColumnLayout | None]] = []
+    last_layout: ColumnLayout | None = None
 
     for lines in pages_lines:
-        layout = _detect_column_layout(lines)
+        detected = _detect_column_layout(lines)
+        if detected is not None:
+            layout = detected
+            last_layout = detected
+            skip_until_top = detected.header_bottom + 2
+        else:
+            layout = last_layout
+            skip_until_top = -1.0
+
         current_date_tok: str | None = None
         current_first_words: list[PdfWord] = []
         current_cont: list[PdfLine] = []
 
         for line in lines:
-            if layout and line.top <= layout.header_top + 2:
+            if skip_until_top >= 0 and line.top <= skip_until_top:
                 continue
             txt = line.text.strip()
             if _is_footer_or_header_stop(txt):

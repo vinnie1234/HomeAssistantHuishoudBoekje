@@ -369,3 +369,105 @@ def test_pdf_import_preview_match_dedup_recurring_and_commit(client: TestClient)
     prev2 = resp2.json()
     assert prev2["summary"]["duplicate_count"] == 5
     assert prev2["summary"]["new_count"] == 0
+
+
+def test_real_rabobank_rente_datum_header_bolcom_and_appie_alias(client: TestClient):
+    # Two accounts, neither has iban_last4 set yet!
+    acc1 = client.post(
+        "/api/accounts",
+        json={"name": "Gezamenlijke Rekening", "account_type": "checking"},
+    ).json()
+    client.post(
+        "/api/accounts",
+        json={"name": "Spaarrekening", "account_type": "savings"},
+    )
+    acc1_id = acc1["id"]
+
+    # User already booked "Appie" manually for 24.90 on 2026-11-01
+    client.post(
+        "/api/transactions",
+        json={
+            "date": "2026-11-01",
+            "name": "Appie",
+            "kind": "expense",
+            "amount": 24.90,
+            "account_id": acc1_id,
+            "category_id": "cat_boodschappen",
+        },
+    )
+
+    # Exact Rabobank layout from user's statement:
+    # Page 1: wrapped "Rente\ndatum", "Bedrag af (debet)", "Bedrag bij (credit)", no Saldo column
+    # Page 2: continues transactions without repeating header
+    pdf_bytes = _build_pdf(
+        [
+            [
+                (40, 800, "NL96 RABO 0355 1394 80 EUR"),
+                (260, 800, "RABONL2U"),
+                (380, 800, "3.449,87"),
+                (500, 800, "2.904,00"),
+                # Wrapped 2-line column header
+                (35, 760, "Rente"),
+                (70, 760, "Type"),
+                (105, 760, "Tegenrekening"),
+                (210, 760, "Naam/omschrijving"),
+                (400, 760, "Bedrag af (debet)"),
+                (500, 760, "Bedrag bij (credit)"),
+                (35, 749, "datum"),
+                # Row 1: Albert Heijn 1254 (debet 24,90 -> matches existing "Appie"!)
+                (35, 725, "01-11"),
+                (70, 725, "bc"),
+                (210, 725, "Albert Heijn 1254"),
+                (455, 725, "24,90"),
+                (210, 713, "VEENENDAAL, 3905SH, NLD, 15:27"),
+                (210, 701, ". Pas: 5xxxx2099 Terminal: CT980294"),
+                (210, 689, "Verwerkingsdatum: 01-11-2026"),
+                # Row 2: bol.com (debet 6,49 -> auto-categorized as Kleding & Winkelen!)
+                (35, 665, "02-11"),
+                (70, 665, "id"),
+                (210, 665, "bol.com"),
+                (458, 665, "6,49"),
+                (210, 653, "Verwerkingsdatum: 02-11-2026"),
+            ],
+            [
+                # Page 2 without repeated table header: Credit transaction (Salaris)
+                (35, 760, "25-11"),
+                (70, 760, "cb"),
+                (210, 760, "Werkgever Salaris"),
+                (540, 760, "2.904,00"),
+                (210, 748, "Verwerkingsdatum: 25-11-2026"),
+            ],
+        ]
+    )
+
+    resp = client.post(
+        "/api/transactions/import/pdf/preview",
+        files={"file": ("rabo.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert resp.status_code == 200, resp.text
+    prev = resp.json()
+
+    # Fallback account selected automatically -> duplicate matching runs!
+    assert prev["detected_account_id"] == acc1_id
+    cands = prev["candidates"]
+    assert len(cands) == 3
+
+    # 1. Albert Heijn 1254: Af/Bij clear (no warning!), matched to "Appie" as duplicate!
+    assert cands[0]["kind"] == "expense"
+    assert cands[0]["amount"] == 24.90
+    assert cands[0]["parse_warnings"] == []
+    assert cands[0]["match_status"] == "duplicate"
+    assert cands[0]["action"] == "skip"
+    assert cands[0]["matched_transaction"]["name"] == "Appie"
+
+    # 2. bol.com: Af/Bij clear, auto-categorized as cat_winkelen!
+    assert cands[1]["kind"] == "expense"
+    assert cands[1]["amount"] == 6.49
+    assert cands[1]["category_id"] == "cat_winkelen"
+    assert cands[1]["needs_review"] is False
+
+    # 3. Page 2 Credit: column layout carried over from Page 1 -> income, auto-categorized as cat_salaris!
+    assert cands[2]["kind"] == "income"
+    assert cands[2]["amount"] == 2904.00
+    assert cands[2]["category_id"] == "cat_salaris"
+    assert cands[2]["needs_review"] is False

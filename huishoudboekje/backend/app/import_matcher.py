@@ -349,24 +349,47 @@ INCOME_KEYWORD_RULES: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = [
 ]
 
 
+MERCHANT_ALIASES: dict[str, str] = {
+    "appie": "albert heijn",
+    "ah": "albert heijn",
+    "mac": "mcdonald",
+    "maccie": "mcdonald",
+    "bol": "bol com",
+    "nn": "nationale nederlanden",
+    "ns": "nederlandse spoorwegen",
+}
+
+
 def _normalize_text(text: str) -> str:
     cleaned = re.sub(r"[^a-z0-9\s]", " ", (text or "").lower())
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
-def _significant_tokens(text: str) -> set[str]:
+def _expand_aliases(text: str) -> str:
     tokens = _normalize_text(text).split()
+    expanded: list[str] = []
+    for t in tokens:
+        rep = MERCHANT_ALIASES.get(t)
+        if rep:
+            expanded.extend(rep.split())
+        else:
+            expanded.append(t)
+    return " ".join(expanded)
+
+
+def _significant_tokens(text: str) -> set[str]:
+    tokens = _expand_aliases(text).split()
     return {t for t in tokens if len(t) >= 2 and not t.isdigit() and t not in STOP_WORDS}
 
 
 def _merchant_key(text: str) -> str:
-    tokens = [t for t in _normalize_text(text).split() if not t.isdigit() and t not in STOP_WORDS]
+    tokens = [t for t in _expand_aliases(text).split() if not t.isdigit() and t not in STOP_WORDS]
     return " ".join(tokens[:3])
 
 
 def _name_similarity(a: str, b: str, a_raw: str = "", b_notes: str | None = None) -> float:
-    na = _normalize_text(a)
-    nb = _normalize_text(b)
+    na = _expand_aliases(a)
+    nb = _expand_aliases(b)
     if not na or not nb:
         return 0.0
     if na == nb:
@@ -382,12 +405,21 @@ def _name_similarity(a: str, b: str, a_raw: str = "", b_notes: str | None = None
             return max(overlap, 0.7)
 
     # Also check raw description / notes in case merchant name was abbreviated differently
-    if a_raw and nb and len(nb) >= 4 and nb in _normalize_text(a_raw):
+    if a_raw and nb and len(nb) >= 4 and nb in _expand_aliases(a_raw):
         return 0.75
-    if b_notes and na and len(na) >= 4 and na in _normalize_text(b_notes):
+    if b_notes and na and len(na) >= 4 and na in _expand_aliases(b_notes):
         return 0.75
 
     return round(SequenceMatcher(None, na, nb).ratio(), 3)
+
+
+def _keyword_matches(raw_kw: str, haystack: str) -> bool:
+    nkw = _normalize_text(raw_kw)
+    if not nkw:
+        return False
+    if raw_kw.endswith((" ", "-", "*")) or len(nkw) <= 4:
+        return f" {nkw} " in haystack
+    return nkw in haystack
 
 
 def _match_category_id(
@@ -408,7 +440,7 @@ def _match_category_id(
         cid = history_map[mkey]
         return cid, f"Herkend via eerdere boeking ({valid_cats[cid]['name']})"
 
-    norm_name = _normalize_text(name)
+    norm_name = _expand_aliases(name)
     for hist_key, cid in history_map.items():
         if len(hist_key) >= 4 and hist_key in norm_name and cid in valid_cats:
             return cid, f"Herkend via eerdere boeking ({valid_cats[cid]['name']})"
@@ -418,7 +450,7 @@ def _match_category_id(
     rules = INCOME_KEYWORD_RULES if kind == "income" else CATEGORY_KEYWORD_RULES
 
     for canonical_id, cat_name_hints, keywords in rules:
-        matched_kw = next((kw for kw in keywords if kw in haystack), None)
+        matched_kw = next((kw for kw in keywords if _keyword_matches(kw, haystack)), None)
         if not matched_kw:
             continue
 
@@ -469,11 +501,18 @@ def detect_account_for_pdf(
             return matches[0]["id"], f"Automatisch gekoppeld via IBAN (****{pdf_last4})"
         if len(matches) > 1:
             return matches[0]["id"], f"Meerdere rekeningen met ****{pdf_last4}; controleer gekozen rekening"
-        return None, f"Geen rekening gevonden met IBAN eindigend op {pdf_last4} — kies de juiste rekening"
+        if active:
+            return (
+                active[0]["id"],
+                f"Geen rekening met ****{pdf_last4} gevonden; '{active[0]['name']}' gekozen — controleer rekening",
+            )
+        return None, f"Geen rekening gevonden met IBAN eindigend op {pdf_last4} — maak eerst een rekening aan"
 
     if len(active) == 1:
         return active[0]["id"], f"Enige actieve rekening gekozen ({active[0]['name']})"
-    return None, "IBAN niet in PDF gevonden — kies handmatig de rekening"
+    if active:
+        return active[0]["id"], f"IBAN niet in PDF gevonden; '{active[0]['name']}' gekozen — controleer rekening"
+    return None, "Geen actieve rekening gevonden"
 
 
 def match_imported_transactions(
@@ -648,6 +687,25 @@ def match_imported_transactions(
                 if not same_acc and row_kind == "transfer" and tx.get("to_account_id") == target_account_id:
                     same_acc = True
                 if not same_acc:
+                    # Cross-account exact name+amount+date match -> warn as possible duplicate
+                    sim_cross = _name_similarity(row_name, tx["name"], raw_desc, tx.get("notes"))
+                    if day_diff <= 1 and sim_cross >= 0.45 and tx["kind"] == row_kind:
+                        possible_dups.append(
+                            {
+                                "id": tx["id"],
+                                "date": tx["date"],
+                                "name": tx["name"],
+                                "amount": float(tx["amount"]),
+                                "kind": tx["kind"],
+                                "source": tx["source"],
+                                "account_name": tx.get("account_name"),
+                                "score": sim_cross,
+                                "reason": (
+                                    f"Al geboekt op rekening '{tx.get('account_name') or 'andere rekening'}' "
+                                    f"op {tx['date']} (€ {row_amount:.2f})"
+                                ),
+                            }
+                        )
                     continue
 
                 kind_compatible = tx["kind"] == row_kind or (
